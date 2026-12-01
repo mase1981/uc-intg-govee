@@ -1,6 +1,6 @@
 {
     "driver_id": "uc-intg-govee",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "min_core_api": "0.21.0",
     "name": {
         "en": "Govee Smart Home Devices",
@@ -27,15 +27,19 @@
         },
         "settings": [
             {
-                "id": "api_key",
+                "id": "info",
                 "label": {
-                    "en": "Govee API Key",
-                    "de": "Govee API-Schlüssel",
-                    "fr": "Clé API Govee"
+                    "en": "Setup information",
+                    "de": "Einrichtungsinformationen",
+                    "fr": "Informations de configuration"
                 },
                 "field": {
-                    "text": {
-                        "placeholder": "Enter your Govee API key"
+                    "label": {
+                        "value": {
+                            "en": "Enter your Govee API key on the next screen. You can request one in the Govee Home app under Settings > About Us > Apply for API Key.",
+                            "de": "Geben Sie Ihren Govee API-Schlüssel auf dem nächsten Bildschirm ein. Sie können ihn in der Govee Home App unter Einstellungen > Über uns > API-Schlüssel beantragen anfordern.",
+                            "fr": "Saisissez votre clé API Govee sur l'écran suivant. Vous pouvez en demander une dans l'application Govee Home sous Paramètres > À propos de nous > Demander une clé API."
+                        }
                     }
                 }
             }
