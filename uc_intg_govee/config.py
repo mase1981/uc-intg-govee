@@ -1,5 +1,5 @@
 """
-Configuration management for Govee integration.
+Configuration for the Govee integration.
 
 :copyright: (c) 2025 by Meir Miyara.
 :license: MPL-2.0, see LICENSE for more details.
@@ -7,94 +7,78 @@ Configuration management for Govee integration.
 
 import json
 import logging
-from typing import Any, Dict, Optional
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+from ucapi_framework import BaseConfigManager
 
 _LOG = logging.getLogger(__name__)
 
+GOVEE_IDENTIFIER = "govee"
 
+
+@dataclass
 class GoveeConfig:
-    """Configuration management for Govee integration."""
-    
-    def __init__(self, config_file_path: str):
-        self._config_file_path = config_file_path
-        self._config_data: Dict[str, Any] = {}
-        self._load_config()
-    
-    def _load_config(self) -> None:
+    identifier: str = GOVEE_IDENTIFIER
+    name: str = "Govee"
+    api_key: str = ""
+    devices: dict[str, Any] = field(default_factory=dict)
+    polling_interval: int = 30
+
+
+class GoveeConfigManager(BaseConfigManager[GoveeConfig]):
+    """Reads and writes the original config.json layout: {"api_key", "devices", "polling_interval"}."""
+
+    def load(self) -> bool:
+        if not os.path.exists(self._cfg_file_path):
+            return False
         try:
-            with open(self._config_file_path, 'r', encoding='utf-8') as f:
-                self._config_data = json.load(f)
-            _LOG.debug("Configuration loaded successfully")
-        except FileNotFoundError:
-            _LOG.debug("Configuration file not found, starting with empty config")
-            self._config_data = {}
-        except json.JSONDecodeError as e:
-            _LOG.error("Error parsing configuration file: %s", e)
-            self._config_data = {}
-        except Exception as e:
-            _LOG.error("Error loading configuration: %s", e)
-            self._config_data = {}
-    
-    def _save_config(self) -> bool:
+            with open(self._cfg_file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as err:
+            _LOG.error("Cannot read config file %s: %s", self._cfg_file_path, err)
+            return False
+
+        self._config.clear()
+        if isinstance(data, dict):
+            api_key = str(data.get("api_key") or "").strip()
+            if api_key:
+                devices = data.get("devices")
+                interval = data.get("polling_interval", 30)
+                self._config.append(
+                    GoveeConfig(
+                        api_key=api_key,
+                        devices=devices if isinstance(devices, dict) else {},
+                        polling_interval=interval if isinstance(interval, int) else 30,
+                    )
+                )
+        elif isinstance(data, list):
+            for item in data:
+                device = self.deserialize_device(item) if isinstance(item, dict) else None
+                if device:
+                    self._config.append(device)
+        _LOG.info("Loaded %d configuration(s)", len(self._config))
+        return True
+
+    def store(self) -> bool:
+        data: dict[str, Any] = {}
+        if self._config:
+            item = self._config[0]
+            data = {
+                "api_key": item.api_key,
+                "devices": item.devices,
+                "polling_interval": item.polling_interval,
+            }
+        tmp_path = f"{self._cfg_file_path}.tmp"
         try:
-            with open(self._config_file_path, 'w', encoding='utf-8') as f:
-                json.dump(self._config_data, f, indent=2, ensure_ascii=False)
-            _LOG.debug("Configuration saved successfully")
+            os.makedirs(self._data_path, exist_ok=True)
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, self._cfg_file_path)
             return True
-        except Exception as e:
-            _LOG.error("Error saving configuration: %s", e)
+        except OSError as err:
+            _LOG.error("Cannot write the config file: %s", err)
             return False
-    
-    def is_configured(self) -> bool:
-        api_key = self.api_key
-        return api_key is not None and api_key.strip() != ""
-    
-    @property
-    def api_key(self) -> Optional[str]:
-        return self._config_data.get("api_key")
-
-    @api_key.setter
-    def api_key(self, value: str) -> None:
-        self._config_data["api_key"] = value.strip()
-        self._save_config()
-
-    @property
-    def devices(self) -> Dict[str, Any]:
-        return self._config_data.get("devices", {})
-
-    @devices.setter
-    def devices(self, value: Dict[str, Any]) -> None:
-        self._config_data["devices"] = value
-        self._save_config()
-
-    def get_device_config(self, device_id: str) -> Dict[str, Any]:
-        return self.devices.get(device_id, {})
-
-    def set_device_config(self, device_id: str, config: Dict[str, Any]) -> None:
-        devices = self.devices.copy()
-        devices[device_id] = config
-        self.devices = devices
-
-    def get_polling_interval(self) -> int:
-        return self._config_data.get("polling_interval", 30)
-    
-    def set_polling_interval(self, interval: int) -> bool:
-        try:
-            self._config_data["polling_interval"] = max(10, min(300, interval))
-            return self._save_config()
-        except Exception as e:
-            _LOG.error("Error setting polling interval: %s", e)
-            return False
-
-    def get_all_config(self) -> Dict[str, Any]:
-        safe_config = self._config_data.copy()
-        if "api_key" in safe_config:
-            safe_config["api_key"] = "***HIDDEN***"
-        return safe_config
-
-    def clear(self) -> None:
-        self._config_data = {}
-        self._save_config()
-
-    def save(self) -> None:
-        self._save_config()

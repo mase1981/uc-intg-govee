@@ -17,4 +17,7 @@ ENV UC_INTEGRATION_HTTP_PORT="9090"
 ENV UC_CONFIG_HOME="/config"
 LABEL org.opencontainers.image.source https://github.com/mase1981/uc-intg-govee
 
-CMD ["python3", "-u", "uc_intg_govee/driver.py"]
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+
+CMD ["python3", "-u", "-m", "uc_intg_govee"]

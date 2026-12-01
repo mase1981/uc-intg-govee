@@ -21,8 +21,10 @@ classifiers = [
     "Topic :: Home Automation",
 ]
 dependencies = [
-    "ucapi>=0.3.1",
-    "aiohttp>=3.8.0",
+    "ucapi-framework>=1.10.0",
+    "ucapi>=0.8.0",
+    "aiohttp>=3.9.0",
+    "certifi>=2024.0.0",
     "asyncio-throttle>=1.0.0",
 ]
 

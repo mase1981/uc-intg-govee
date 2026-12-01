@@ -11,6 +11,7 @@ import ssl
 from typing import Any, Dict, List, Optional
 
 import aiohttp
+import certifi
 from asyncio_throttle import Throttler
 
 _LOG = logging.getLogger(__name__)
@@ -35,9 +36,6 @@ class GoveeDevice:
         
         self.api_type = data.get("type", "")
         
-        # FIX: Set all capability attributes BEFORE determining device type
-        # _determine_device_type() depends on these attributes being set first
-        # Previously this caused AttributeError: 'GoveeDevice' object has no attribute 'supports_color'
         self.supports_power = self._has_capability("devices.capabilities.on_off")
         self.supports_brightness = self._has_capability("devices.capabilities.range", "brightness")
         self.supports_color = self._has_capability("devices.capabilities.color_setting", "colorRgb")
@@ -53,7 +51,6 @@ class GoveeDevice:
         self.supports_dreamview = self._has_capability("devices.capabilities.toggle", "dreamViewToggle")
         self.supports_segmented = self._has_capability("devices.capabilities.segment_color_setting")
         
-        # NOW determine device type after all capabilities are set
         self.device_type = self._determine_device_type()
 
     def _determine_device_type(self) -> str:
@@ -222,8 +219,6 @@ class GoveeClient:
             "Content-Type": "application/json",
             "Govee-API-Key": self.api_key
         }
-        
-        self._config = None
 
     async def __aenter__(self):
         await self.connect()
@@ -234,14 +229,12 @@ class GoveeClient:
 
     async def connect(self) -> None:
         if self.session is None:
-            ssl_context = ssl.create_default_context()
-            
+            ssl_context = ssl.create_default_context(cafile=certifi.where())
             connector = aiohttp.TCPConnector(
                 ssl=ssl_context,
                 ttl_dns_cache=300,
                 use_dns_cache=True,
             )
-            
             timeout = aiohttp.ClientTimeout(total=30, connect=10)
             self.session = aiohttp.ClientSession(
                 headers=self._headers,
@@ -266,8 +259,11 @@ class GoveeClient:
         async with self.throttler:
             try:
                 async with self.session.request(method, url, json=data) as response:
-                    response_data = await response.json()
-                    
+                    try:
+                        response_data = await response.json(content_type=None)
+                    except ValueError:
+                        response_data = {}
+
                     if response.status == 200:
                         if response_data.get("code") == 200:
                             return response_data
@@ -283,48 +279,12 @@ class GoveeClient:
                     else:
                         raise GoveeAPIError(f"HTTP {response.status}: {response_data}", response.status)
                         
-            except ssl.SSLError as e:
-                _LOG.error(f"SSL Error connecting to Govee API: {e}")
-                await self._reconnect_with_fallback_ssl()
-                try:
-                    async with self.session.request(method, url, json=data) as response:
-                        response_data = await response.json()
-                        
-                        if response.status == 200 and response_data.get("code") == 200:
-                            return response_data
-                        else:
-                            raise GoveeAPIError(f"API error after SSL fallback: {response_data.get('message', 'Unknown error')}")
-                            
-                except Exception as retry_e:
-                    raise GoveeAPIError(f"SSL connection failed even with fallback: {str(retry_e)}")
-                    
+            except GoveeAPIError:
+                raise
             except aiohttp.ClientError as e:
                 raise GoveeAPIError(f"Network error: {str(e)}")
             except Exception as e:
                 raise GoveeAPIError(f"Unexpected error: {str(e)}")
-
-    async def _reconnect_with_fallback_ssl(self) -> None:
-        if self.session:
-            await self.session.close()
-            
-        ssl_context = ssl.create_default_context()
-        ssl_context.check_hostname = False
-        ssl_context.verify_mode = ssl.CERT_NONE
-        
-        _LOG.warning("Using fallback SSL settings due to certificate verification issues")
-        
-        connector = aiohttp.TCPConnector(
-            ssl=ssl_context,
-            ttl_dns_cache=300,
-            use_dns_cache=True,
-        )
-        
-        timeout = aiohttp.ClientTimeout(total=30, connect=10)
-        self.session = aiohttp.ClientSession(
-            headers=self._headers,
-            timeout=timeout,
-            connector=connector
-        )
 
     async def get_devices(self) -> List[GoveeDevice]:
         _LOG.info("Fetching devices from Govee API")
@@ -448,6 +408,9 @@ class GoveeClient:
             "musicMode",
             {"musicMode": mode, "sensitivity": sensitivity, "autoColor": 1}
         )
+
+    async def verify(self) -> None:
+        await self._make_request("GET", "/router/api/v1/user/devices")
 
     async def test_connection(self) -> bool:
         try:

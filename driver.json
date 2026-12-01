@@ -1,6 +1,6 @@
 {
     "driver_id": "uc-intg-govee",
-    "version": "0.3.5",
+    "version": "0.4.0",
     "min_core_api": "0.21.0",
     "name": {
         "en": "Govee Smart Home Devices",
@@ -41,10 +41,9 @@
             }
         ]
     },
-    "release_date": "2025-10-23",
+    "release_date": "2026-12-01",
     "icon": "uc:g",
     "enabled": true,
-    "port": 9090,
     "mdns": {
         "name": "Govee Smart Home Integration",
         "mdns_type": "_uc-integration._tcp.local."
